@@ -3,7 +3,9 @@ import ApplicationServices
 
 final class Session {
     let request: Request
-    let target: Target
+    let target: Target?
+    let box: ReportBox?
+    var reply: Outcome?
     let prompt: String
     var report: [String:Any] = ["sent":false, "observedWorking":false, "result":"not_started", "verified":false]
     var owned: NSRunningApplication?
@@ -12,9 +14,10 @@ final class Session {
     var cancelled = false
     var signalHandlers = [DispatchSourceSignal]()
 
-    init(_ request: Request, target: Target, prompt: String) {
+    init(_ request: Request, target: Target?, prompt: String) {
         self.request = request
         self.target = target
+        self.box = request.command == .goal ? ReportBox() : nil
         self.prompt = prompt
         for number in [SIGINT,SIGTERM,SIGHUP] {
             signal(number, SIG_IGN)
@@ -31,14 +34,24 @@ final class Session {
         do {
             let app = try launch()
             let baseline = try send(app)
+            box?.show()
             try observe(app, baseline: baseline)
-            completed = true
-            report["result"] = "review_required"
+            if box != nil {
+                completed = reply?.status == .done
+                report["result"] = reply.map { "reported_" + $0.status.rawValue } ?? "no_report"
+            } else {
+                completed = true
+                report["result"] = "review_required"
+            }
         } catch {
             report["result"] = sent ? "uncertain" : "not_started"
             report["error"] = String(describing:error)
         }
 
+        box?.close()
+        if let reply {
+            report["workerReport"] = ["status": reply.status.rawValue, "summary": reply.summary, "source": "local_box"]
+        }
         if let app = owned {
             let closed = quitOwned(app)
             report["quitVerified"] = closed
@@ -49,7 +62,7 @@ final class Session {
             }
         }
         if sent {
-            if let demo = target.demo {
+            if let demo = target?.demo {
                 let correct = demo.matches()
                 report["fieldsMatch"] = correct
                 report["expected"] = [demo.project, demo.code]
@@ -61,9 +74,14 @@ final class Session {
                     if report["shutdownWarning"] == nil { report["result"] = "uncertain" }
                 }
             }
-            if let path = request.evidence {
+            if let path = request.evidence, request.wantsImage(completed:completed, response:reply) {
                 do {
-                    try target.capture(path)
+                    if let target {
+                        try target.capture(path)
+                    } else if let bundle = request.app {
+                        let endWindow = try Target(finalWindowOf:bundle, host:request.host)
+                        try endWindow.capture(path)
+                    } else { throw Problem("Missing evidence app.") }
                     report["evidence"] = path
                 } catch { report["evidenceWarning"] = String(describing:error) }
             }
@@ -74,7 +92,7 @@ final class Session {
 
     func launch() throws -> NSRunningApplication {
         guard skyApps().isEmpty else { throw Problem("Skydive is already open. Finish and quit that session first.") }
-        guard target.isCurrent else { throw Problem("The requested window is no longer selected.") }
+        guard target?.isCurrent != false else { throw Problem("The requested window is no longer selected.") }
         var response: NSRunningApplication?
         var failed = false
         let start = now
@@ -102,7 +120,7 @@ final class Session {
         if cancelled { throw Problem("Handoff cancelled.") }
         if app.isTerminated || skyApps().count != 1 { throw Problem("Skydive closed or changed.") }
         if watcher?.isRunning != true { throw Problem("The shutdown guard stopped.") }
-        if !target.isCurrent { throw Problem("The target window changed. Inspect it before retrying.") }
+        if target?.isCurrent == false { throw Problem("The target window changed. Inspect it before retrying.") }
     }
 
     func send(_ app: NSRunningApplication) throws -> Set<String> {
@@ -168,14 +186,27 @@ final class Session {
         var activity = Activity()
         var missingFrom: Double?
         var seen: [String] = []
-        while now - start < Double(request.timeout) {
+        while true {
             pump(0.11)
             try check(app)
+            let expired = now - start >= Double(request.timeout)
+            if let box {
+                switch GoalDecision(submitted: box.submitted, draft: box.pending, timedOut: expired) {
+                case .waiting: break
+                case .reported(let message):
+                    reply = message
+                    return
+                case .expired(let draft):
+                    report["timedOut"] = true
+                    if let draft { report["unconfirmedDraft"] = ["status":draft.status.rawValue, "summary":draft.summary] }
+                    return
+                }
+            } else if expired { throw Problem("Task timed out. Check the target for partial edits.") }
             let panel = Panel(root)
             if panel.voice || panel.interrupted { throw Problem("Stopped for a voice or approval prompt.") }
             if panel.editor == nil && !panel.working {
                 if missingFrom == nil { missingFrom = now }
-                if now - (missingFrom ?? now) > 1.2 { throw Problem("The Skydive panel disappeared.") }
+                if now - (missingFrom ?? now) > (box == nil ? 1.2 : 5) { throw Problem("The Skydive panel disappeared.") }
             } else { missingFrom = nil }
             if request.includeReply {
                 seen = newMessages(seen + panel.labels, baseline: baseline, prompt: prompt)
@@ -183,9 +214,9 @@ final class Session {
             }
             let done = activity.update(now: now, working: panel.working, ready: panel.ready)
             if activity.sawWork { report["observedWorking"] = true }
+            if box != nil { continue }
             if done { return }
             if !activity.sawWork && now - start > 10 { throw Problem("No work signal observed. Inspect the target before retrying.") }
         }
-        throw Problem("Task timed out. Check the target for partial edits.")
     }
 }

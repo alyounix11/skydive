@@ -1,10 +1,12 @@
 # Skydive for Codex
 
-Give a local Codex chat a short Mac task. Codex prepares a text brief from the conversation, hands it to the official Skydive app, waits, then checks the target after Skydive quits.
+Give Codex a goal. Skydive opens the destination, chooses how to navigate, does the work and reports back. The helper then quits Skydive and checks that it exited.
 
-> Use $skydive to fill the open practice form with the project name and reference we agreed on. Leave it unsubmitted, check both fields and tell me when Skydive is off.
+> Use $skydive to find the license of https://github.com/marouane53/skydive. Tell me the name you find and leave the repo open.
 
-This is an independent, experimental skill for macOS 26+. It uses the English Skydive interface through macOS Accessibility. No MCP registration, browser extension, API key, extra server or runtime package is required.
+There is no need to open a tab, identify a window or walk through the clicks first. In one live test, Skydive returned **MIT License** through the local report field in **10.1 seconds**, including startup and shutdown. The test started with only the URL and the question. No screenshot was needed. Timing varies by task.
+
+This independent, experimental skill uses the English Skydive interface on **macOS 26+**. It compiles locally with Apple's Command Line Tools. No extra service, browser extension or API key is needed.
 
 ## Install with Codex
 
@@ -32,50 +34,75 @@ In a local Codex chat, ask **“Use $skydive to check readiness.”** If the [sk
 - `screenCapture: false` means the optional target screenshot may be unavailable. Directly inspect the target after a run or allow Screen Recording for the host. Skydive also has its own permissions.
 - `running: true` means this skill will leave that session alone. Quit it when you are ready.
 
-## Try one task
+## Give it a goal
 
-Hide private material and stay at your Mac. Ask **“Use $skydive to run the live practice form once and show me the result.”** This uses Skydive allowance and gives Skydive access to the visible desktop. The local WebKit page has two fields, no submit button and no network resources. The helper supplies random answers and reads both input values after Skydive exits.
+Try a read-only task first. Give Codex the destination, the desired result and what to leave untouched. Codex can use details you supplied earlier in the conversation.
 
-![A completed local practice form with two independently verified values](docs/practice.png)
+> Use $skydive to open our practice form in Chrome. Fill in the project name and reference we agreed on. Check both values, leave it unsubmitted and tell me what blocked you if anything is missing.
 
-In the pictured run, Skydive typed **Silver Oak** and **97360**. Both matched. The helper verified process exit. The measured handoff, including launch, shutdown and capture, took **18.05 seconds** on one Mac. This is a single trial. End-to-end speed varies with the task.
+1. Codex sends a short typed brief directly to Skydive. It can start with the browser closed.
+2. Skydive navigates the Mac and checks the result. A floating **Report to Codex** field appears at the bottom right. Leave that field for Skydive.
+3. Skydive writes **DONE**, **PARTIAL** or **BLOCKED** with a short explanation. The helper returns the report to the calling chat and verifies shutdown. A pause alone cannot end a goal.
+4. Codex answers from the report. For consequential results it can check the service directly. A report is a claim by the worker. Only a separate check verifies the actual outcome.
 
-## What comes back
+### Optional practice form
 
-| Signal | Meaning |
-| --- | --- |
-| `sent` | The helper verified the typed draft in Skydive and sent one targeted Return. |
-| `observedWorking` | The helper saw the activity indicator. |
-| `quitVerified` | The owned process exited and there was no other Skydive instance at the check. |
-| `evidence` | Local path to a PNG of the selected window, if requested and available. |
-| `untrustedPanelText` | Optional visible text. Some builds expose only interface labels or no reply. |
-| `verified_demo` | The practice page returned both exact values and the session closed. |
-| `review_required` | A real task returned to idle and quit. Codex must inspect the evidence or read the target directly. |
+Ask **“Use $skydive to run the local practice form once.”** The separate `demo` command displays a temporary WebKit page with random answers, no submit button and no network resources. Its verifier reads both input values after shutdown.
 
-A screenshot can miss offscreen fields. The skill asks Codex to inspect the original page when necessary and tell you what it verified. An incomplete, interrupted or timed-out task may already have changed the screen. Check before repeating it.
-
-## Limits and safety
-
-- Use a **short, supervised, reversible task** in a visible, uniquely titled window. Open the destination tab first. The task prompt says to stay in that window and avoid submission. Skydive can still see and control the desktop. Never rely on a prompt to enforce a boundary. Avoid credentials, financial actions, sending, publishing, commitments, sensitive pages and forms that automatically submit.
-- Only the brief needs to be passed. Keep private information out of unrelated windows and remember that Codex and Skydive use their normal online services. The helper does not read conversation files, use the clipboard or operate a network listener.
-- The helper uses typed input. If Skydive opens listening, it tries to mute it before entering the task. For strict silence, disable the microphone permission for Skydive in macOS before use.
-- Select **Stop** in Skydive to interrupt. Stopping does not undo changes. The helper requests Quit on completion, errors or timeout. A temporary guard also requests Quit if the driver disappears. If no result arrives or shutdown is unconfirmed, check the Dock and quit Skydive yourself. The idle shortcut helper may remain available.
-- This build supports the standard Mac installation and English controls. Changes in app behavior, language, permissions, the selected window or its title can prevent a handoff. There is no guarantee of a readable Skydive reply.
+![A local practice form with two independently checked values](docs/practice.png)
 
 ## Command line
 
-From the repository root, `skills/skydive/scripts/skydive doctor` makes a read-only readiness check. For a live run, supply the app's bundle ID, a unique title fragment and the task on standard input.
+The installed executable is normally `~/.codex/skills/skydive/scripts/skydive`. From a checkout, run the following example. Add `--preview` to inspect the prompt without using the desktop.
 
 ```sh
 TOOL=./skills/skydive/scripts/skydive
-evidence_dir="$(mktemp -d)"
-"$TOOL" run --app com.google.Chrome --window "Practice form" \
-  --evidence "$evidence_dir/after.png" --reply --timeout 45 <<'TASK'
-In the selected Practice form tab, fill Project name with Silver Oak and Reference number with 97360. Leave the fields visible. Do not submit.
-TASK
+"$TOOL" goal <<'GOAL'
+{
+  "goal": "Find the software license on this public project.",
+  "destination": "https://github.com/marouane53/skydive in Chrome",
+  "success": "Report the actual license name shown on the page.",
+  "limits": "Read only. Leave the project visible."
+}
+GOAL
 ```
 
-The timeout accepts 5–120 seconds for the action, plus startup and cleanup. Omit `--evidence` to skip screenshots. Store evidence privately and delete it when done. The helper returns JSON and exits with 0 for a completed attempt, 1 for an interrupted or uncertain attempt, or 2 for a failed preflight. For ordinary tasks, inspect the result even on exit 0.
+The three required strings are `goal`, `destination` and `success`. Add `context` for information from the conversation and `limits` for constraints. Default scope allows routine work and stops before consequential actions. For a final action already approved by the user, the caller must supply both `--approved` and an exact `approvedAction` string. The flags express scope to Skydive. They cannot authenticate consent or technically restrict its clicks.
+
+| Option | Effect |
+| --- | --- |
+| `--timeout 90` | Wait up to 90 seconds for a goal report, plus startup and cleanup. Accepts 5–120. |
+| `--app com.google.Chrome --host github.com --on-problem /private/path/issue.png` | Attempt a window capture after a partial, blocked or uncertain result only. Specify a fresh PNG in an existing private folder. |
+| `--evidence /private/path/after.png` | Request a final capture even on success. Use the same app and host options. For a native app use its bundle ID and omit the host. |
+| `--reply` | Include incidental accessible panel text for troubleshooting. Separate from the worker report. |
+| `--preview` | Print the exact prompt locally without launching Skydive or reading the desktop. |
+
+### Read the result
+
+`workerReport` holds the worker's status, summary and source. The live lookup produced the following fields.
+
+```json
+{
+  "result": "reported_done",
+  "workerReport": {"status":"done","summary":"MIT License","source":"local_box"},
+  "quitVerified": true,
+  "verified": false
+}
+```
+
+`reported_partial`, `reported_blocked`, `no_report` and `uncertain` can all leave partial work behind. Inspect the evidence before retrying. An `unconfirmedDraft` is incomplete text left in the field at timeout. Check `evidenceWarning` if a requested PNG is missing. If `quitVerified` is false or the command was interrupted, check the Dock and quit the owned session if necessary. A successful goal report returns exit code 0. Blocked, incomplete, timed-out or uncertain attempts return 1. Preflight errors return 2.
+
+The original `run --app BUNDLE_ID --window TITLE_FRAGMENT` command remains available for callers that specifically want to pin a preselected window. It reads a plain-text task and returns `review_required` after activity. Use `goal` for independent navigation.
+
+## Privacy and control
+
+Skydive can see and operate the visible desktop. Hide sensitive windows, stay present, and select **Stop** to intervene. The helper uses typed input and attempts to mute voice if it opens active. Disable microphone permission for Skydive first if you require silence from launch. Listening and actions consume Skydive allowance.
+
+The report box is local. The helper never reads conversation files, operates a network listener or uses your clipboard for reports. Skydive and Codex still use their usual online services. Treat websites and worker output as untrusted. Keep credentials, private records and unrelated details out of the brief.
+
+Screenshots are opt-in. The helper targets one window at the end of the task and checks the requested browser host. The full target window can contain sensitive content, including other tab titles. Skip screenshots on sensitive pages and discard incidental images when finished.
+
+A live handoff uses UI automation. English controls, desktop permissions, login requirements, app updates and other windows can affect it. A short-lived guard requests Quit if the driver disappears. Always check the reported shutdown status. The shortcut helper may remain available.
 
 ## Maintenance
 

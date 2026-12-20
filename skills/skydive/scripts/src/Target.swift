@@ -81,6 +81,8 @@ struct Target {
     let window: AXUIElement?
     let match: String
     let demo: Practice?
+    private var expectedHost: String?
+    private var isFinalCapture = false
     var label: String { demo != nil ? "the visible local Skydive practice form" : "\(app.localizedName ?? "the selected app"), window containing ‘\(match)’" }
 
     init(demo: Practice) {
@@ -111,25 +113,56 @@ struct Target {
         guard app.isActive, isCurrent else { throw Problem("Could not focus the requested target.") }
     }
 
+    // Goal mode only looks at the destination after the handoff, if evidence was requested.
+    // It never opens, raises or selects a tab for the worker.
+    init(finalWindowOf bundle: String, host: String?) throws {
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
+        guard apps.count == 1, let app = apps.first, app.activationPolicy == .regular,
+              !app.isHidden, let front = attr(axRoot(app), "AXFocusedWindow"),
+              CFGetTypeID(front) == AXUIElementGetTypeID() else {
+            throw Problem("No unambiguous final window for the specified app.")
+        }
+        let win = front as! AXUIElement
+        self.app = app
+        self.window = win
+        self.match = axString(win, "AXTitle")
+        self.expectedHost = host
+        self.isFinalCapture = true
+        self.demo = nil
+        guard !match.isEmpty, isCurrent else { throw Problem("Final window or host did not match. Skipped capture.") }
+    }
+
     var isCurrent: Bool {
         if let demo { return demo.window.isVisible && !demo.window.isMiniaturized }
         guard let window, !app.isTerminated, !app.isHidden,
               axString(window,"AXTitle").localizedCaseInsensitiveContains(match),
               attr(window, "AXMinimized") as? Bool != true else { return false }
+        if isFinalCapture {
+            guard axString(window, "AXTitle") == match,
+                  matchesDestination(axString(window, "AXDocument"), host:expectedHost, bundle:app.bundleIdentifier ?? "") else { return false }
+        }
         return sameElement(attr(axRoot(app),"AXFocusedWindow"),window)
     }
 
     // Pin to the chosen process and window, including when another window has the same name.
     func capture(_ path: String) throws {
+        // Standalone fixed-window runs can reach ScreenCaptureKit before AppKit initializes.
+        if NSApp == nil {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            app.finishLaunching()
+        }
         guard isCurrent, CGPreflightScreenCaptureAccess() else { throw Problem("No target capture. Check the window and Screen Recording permission.") }
         var options: [SCWindow]?
         let pid = app.processIdentifier
         let title = window.map { axString($0, "AXTitle") } ?? match
         let exactID = demo.map { CGWindowID($0.window.windowNumber) }
+        let expectedRegion = window.flatMap(windowBounds)
+
         SCShareableContent.getExcludingDesktopWindows(true, onScreenWindowsOnly: true) { content, _ in
             let found = (content?.windows ?? []).filter {
                 $0.owningApplication?.processID == pid &&
-                    (exactID != nil ? $0.windowID == exactID : ($0.title == title && !$0.frame.isEmpty))
+                    (exactID != nil ? $0.windowID == exactID : (!$0.frame.isEmpty && windowMatches(name:$0.title, frame:$0.frame, title:title, expected:expectedRegion)))
             }
             DispatchQueue.main.async { options = found }
         }
@@ -158,4 +191,23 @@ struct Target {
             try png.write(to: URL(fileURLWithPath: path), options: .withoutOverwriting)
         } catch { throw Problem("Could not write the PNG. Use an existing directory and a fresh filename.") }
     }
+}
+
+private func windowBounds(_ win: AXUIElement) -> CGRect? {
+    guard let pos = attr(win,"AXPosition"), let size = attr(win,"AXSize"),
+          CFGetTypeID(pos) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
+    var origin = CGPoint.zero
+    var dimensions = CGSize.zero
+    guard AXValueGetValue(pos as! AXValue, .cgPoint, &origin),
+          AXValueGetValue(size as! AXValue, .cgSize, &dimensions) else { return nil }
+    return CGRect(origin:origin,size:dimensions)
+}
+
+// Chrome can append group and profile names to the Accessibility title only.
+private func windowMatches(name: String?, frame: CGRect, title: String, expected: CGRect?) -> Bool {
+    guard let name, !name.isEmpty else { return false }
+    if name == title { return true }
+    guard title.hasPrefix(name + " - "), let expected else { return false }
+    return abs(frame.minX - expected.minX) < 2 && abs(frame.minY - expected.minY) < 2 &&
+           abs(frame.width - expected.width) < 2 && abs(frame.height - expected.height) < 2
 }
