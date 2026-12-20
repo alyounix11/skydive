@@ -1,0 +1,4 @@
+interface:
+  display_name: "Skydive"
+  short_description: "Hand off a Mac task to Skydive, then verify it quit"
+  default_prompt: "Use $skydive to fill the visible form with the details from this chat. Leave it unsubmitted, quit Skydive, and check the fields."

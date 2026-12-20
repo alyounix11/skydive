@@ -1,0 +1,25 @@
+#!/bin/bash
+set -eu
+base="$(cd "$(dirname "$0")" && pwd)"
+original="$PWD"
+cd "$base"
+if [ "$(uname -s)" != Darwin ]; then echo "Skydive requires macOS 26 or later." >&2; exit 2; fi
+if ! /usr/bin/xcode-select -p >/dev/null 2>&1; then
+    echo "Install Apple Command Line Tools with xcode-select --install." >&2; exit 2
+fi
+umask 077
+binary="$PWD/.build/skydive"
+for file in src/*.swift skydive; do
+    if [ ! -x "$binary" ] || [ "$file" -nt "$binary" ]; then
+        mkdir -p .build
+        tmp="$(mktemp -d .build/build.XXXXXXXX)"
+        trap 'rm -rf "$tmp"' EXIT
+        /usr/bin/xcrun swiftc -swift-version 5 src/*.swift -o "$tmp/skydive"
+        mv -f "$tmp/skydive" "$binary"
+        rmdir "$tmp"
+        trap - EXIT
+        break
+    fi
+done
+cd "$original"
+exec "$binary" "$@"
