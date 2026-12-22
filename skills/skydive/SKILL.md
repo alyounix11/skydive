@@ -7,6 +7,10 @@ description: Delegate a Mac desktop or browser goal directly to OpenAI Skydive. 
 
 Use `scripts/skydive goal` next to this file. Resolve the executable from this skill's absolute path. Codex owns the goal, relevant context, authorization and final answer. **Skydive owns all browser and desktop operation.**
 
+## On Windows
+
+Live control works on macOS only. On Windows use `scripts\skydive.cmd` with `doctor` or `goal --preview`, and nothing else in this file that launches Skydive. If the user asks for a live handoff, say that it is not available on Windows yet and offer the preview. Its last instructions refer to the macOS **Report to Codex** field, so leave them out if the user wants to paste the prompt into Skydive. Never report a preview as a completed task. `readyForLaunch` is always `false` there. Read `installedAndSigned` and `problems` instead. When piping a brief from PowerShell, first set `$OutputEncoding = New-Object Text.UTF8Encoding $false`.
+
 ## One handoff
 
 1. Use what the user and conversation already establish. Give a precise destination (app, site, project, account or document), the desired end state, necessary values, constraints, and what proves success. Include corrections. If the user says “the current tab”, describe the intended tab and tell Skydive to confirm it. Do not open, select, inspect, or screenshot a browser or app to plan the task. Let Skydive find it, check the target and choose the route.

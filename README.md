@@ -34,6 +34,27 @@ In a local Codex chat, ask **“Use $skydive to check readiness.”** If the [sk
 - `screenCapture: false` means the optional target screenshot may be unavailable. Directly inspect the target after a run or allow Screen Recording for the host. Skydive also has its own permissions.
 - `running: true` means this skill will leave that session alone. Quit it when you are ready.
 
+## Windows preview
+
+The Windows version is a first step for **Windows 10 version 2004 or later**. It can check readiness and compose the prompt. It cannot start, control or quit Skydive yet, and live control is untested on Windows. The rest of this README describes macOS.
+
+From a checkout or an extracted ZIP, run this in PowerShell.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+It copies the skill to `%CODEX_HOME%\skills\skydive` (normally `%USERPROFILE%\.codex\skills\skydive`), compiles nothing and leaves any existing skill alone. Then try the following.
+
+```powershell
+$tool = "$HOME\.codex\skills\skydive\scripts\skydive.cmd"
+& $tool doctor
+$OutputEncoding = New-Object Text.UTF8Encoding $false   # keeps accents intact when piping
+Get-Content -Raw -Encoding UTF8 .\brief.json | & $tool goal --preview
+```
+
+See the [Windows plan and status](docs/windows.md).
+
 ## Give it a goal
 
 Try a read-only task first. Give Codex the destination, the desired result and what to leave untouched. Codex can use details you supplied earlier in the conversation.
@@ -106,6 +127,6 @@ A live handoff uses UI automation. English controls, desktop permissions, login 
 
 ## Maintenance
 
-Run `./tests/test.sh` for offline checks. To update or remove this skill, finish any handoff and move the installed `skydive` directory out of the skills folder. Run `./install.sh` again for an update. No change to ChatGPT or Skydive is needed.
+Run `./tests/test.sh` for offline checks on macOS or `.\tests\test.ps1` on Windows. To update or remove this skill, finish any handoff and move the installed `skydive` directory out of the skills folder. Run `./install.sh` again for an update. No change to ChatGPT or Skydive is needed.
 
 See [how the integration works](docs/integration.md) and the [MIT license](LICENSE). This project is independent of OpenAI and does not distribute its apps.
