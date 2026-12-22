@@ -11,8 +11,10 @@ jobs:
       fail-fast: false
       matrix:
         shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     steps:
       - uses: actions/checkout@v5
       - name: Offline checks
-        shell: ${{ matrix.shell }}
         run: ./tests/test.ps1
