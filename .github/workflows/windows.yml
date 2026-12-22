@@ -1,0 +1,18 @@
+name: Windows
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Offline checks
+        shell: ${{ matrix.shell }}
+        run: ./tests/test.ps1
