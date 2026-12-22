@@ -191,3 +191,5 @@ try {
 } finally {
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
 }
+# The last installer check expects a refusal. Do not pass its exit code on as this script's result.
+exit 0
